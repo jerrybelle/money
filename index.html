@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Money">
+<title>Money Tracker</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--bg:#eef1ec;--card:#fff;--ink:#17261f;--mute:#5d6b63;--line:#dbe1da;--accent:#1f6f50;--onacc:#fff;--bad:#b3362b;--badbg:#fbe9e6;--warn:#8a5a00;--warnbg:#fdf0cf;--good:#1f6f50}
+@media (prefers-color-scheme:dark){:root{--bg:#101713;--card:#1a241f;--ink:#e8efe9;--mute:#9aaba1;--line:#2d3a33;--accent:#6fcda3;--onacc:#0d1a13;--bad:#ff9a8d;--badbg:#3d201d;--warn:#f2c35b;--warnbg:#3a2f13;--good:#6fcda3}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 0 calc(88px + env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto;padding:12px 16px}
+h1{font-size:22px;margin:4px 0 12px}h2{font-size:13px;color:var(--mute);margin:22px 2px 8px;font-weight:600}
+.card{background:var(--card);border-radius:14px;padding:4px 14px;margin-bottom:10px;border:1px solid var(--line)}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.hero .big{font-size:44px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--accent)}
+.hero .big.neg,.neg{color:var(--bad)}.pos{color:var(--good)}
+.small{font-size:13px;color:var(--mute)}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row>div:first-child{min-width:0;overflow-wrap:anywhere}
+.amt{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;white-space:nowrap}
+.tap{cursor:pointer}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:99px;background:var(--line)}
+.tag.bad{background:var(--badbg);color:var(--bad)}.tag.warn{background:var(--warnbg);color:var(--warn)}
+.due-bad,.due-warn{margin:0 -14px;padding-left:14px!important;padding-right:14px!important}
+.due-bad{background:var(--badbg)}.due-warn{background:var(--warnbg)}
+button,input,select{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 12px;min-height:42px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--onacc);border-color:var(--accent);font-weight:600}
+button.danger{color:var(--bad)}
+button.mini{min-height:34px;padding:4px 10px;font-size:14px;margin-top:4px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.btns>*{flex:1}
+.seg{display:flex;gap:6px;margin:10px 0 0}.seg button{flex:1;min-height:36px;padding:4px;font-size:14px}
+.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:4px;z-index:2}
+nav button{flex:1;border:0;background:none;font-size:13px;color:var(--mute);padding:6px 0}
+nav button.on{color:var(--accent);font-weight:700}
+nav button.add{background:var(--accent);color:var(--onacc);font-weight:700;font-size:15px}
+dialog{border:0;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));width:100%;max-width:560px;margin:auto auto 0;background:var(--card);color:var(--ink);max-height:92vh}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:44px;font-size:16px;color:var(--ink)}
+input[type=checkbox]{width:22px;min-height:22px;height:22px;vertical-align:middle;margin-right:8px}
+input[type=date]{-webkit-appearance:none;appearance:none}
+textarea{height:110px;font:12px ui-monospace,monospace}
+.two{display:flex;gap:8px}.two>div{flex:1;min-width:0}
+.note{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
+</style>
+</head>
+<body>
+<main id="main"></main>
+<nav id="nav"></nav>
+<dialog id="dlg"></dialog>
+<input type="file" id="file" accept=".json,application/json,text/plain" hidden>
+<script>
+const SEED = /*SEED*/null;
+const KEY='moneytracker.v1', CUR=['EUR','DKK','GBP'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const toD=s=>new Date(s+'T00:00:00Z');
+const iso=d=>d.toISOString().slice(0,10);
+const addDays=(s,n)=>{const d=toD(s);d.setUTCDate(d.getUTCDate()+n);return iso(d)};
+const diff=(a,b)=>Math.round((toD(b)-toD(a))/864e5);
+const mkDate=(y,m,day)=>{const last=new Date(Date.UTC(y,m+1,0)).getUTCDate();return iso(new Date(Date.UTC(y,m,Math.min(day,last))))};
+const nice=s=>toD(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:s.slice(0,4)===today().slice(0,4)?undefined:'numeric',timeZone:'UTC'});
+
+const empty=()=>({v:1,accounts:[],items:[],log:[],rates:{EUR:1,DKK:7.4743,GBP:0.8373},ratesDate:'2026-11-25',display:'EUR',horizon:30,lastBackup:null});
+let S, storageOK=true, tab='home';
+function valid(d){return d&&d.v===1&&Array.isArray(d.accounts)&&Array.isArray(d.items)&&Array.isArray(d.log)&&d.rates&&d.rates.DKK>0&&d.rates.GBP>0
+  &&d.accounts.every(a=>CUR.includes(a.currency)&&isFinite(a.balance))&&d.items.every(i=>CUR.includes(i.currency)&&isFinite(i.amount)&&/^\d{4}-\d\d-\d\d$/.test(i.next||'')&&d.accounts.some(a=>a.id===i.account))}
+function load(){
+  try{const raw=localStorage.getItem(KEY);
+    if(raw){const d=JSON.parse(raw);if(valid(d))return d;localStorage.setItem(KEY+'.damaged',raw)}
+    localStorage.setItem(KEY+'.test','1');localStorage.removeItem(KEY+'.test');
+  }catch(e){storageOK=false}
+  return SEED?JSON.parse(JSON.stringify(SEED)):empty();
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));storageOK=true}catch(e){storageOK=false}render()}
+
+const acc=id=>S.accounts.find(a=>a.id===id);
+const conv=(n,from,to)=>n/S.rates[from]*S.rates[to];
+const fmt=(n,c,dp)=>new Intl.NumberFormat('en-GB',{style:'currency',currency:c,minimumFractionDigits:dp??(Number.isInteger(r2(n))?0:2),maximumFractionDigits:dp??2}).format(Math.abs(r2(n))<0.005?0:n);
+const disp=n=>fmt(n,S.display,0);
+
+/* ---------- schedules ---------- */
+function following(it,from){
+  if(it.freq==='once')return null;
+  const d=toD(from),y=d.getUTCFullYear(),m=d.getUTCMonth();
+  if(it.freq==='dates'){
+    const all=[];for(let k=0;k<3;k++)for(const md of it.dates){const[a,b]=md.split('-').map(Number);all.push(mkDate(y+k,a-1,b))}
+    return all.sort().find(x=>x>from)||null;
+  }
+  const n=+it.freq,t=new Date(Date.UTC(y,m+n,1));
+  return mkDate(t.getUTCFullYear(),t.getUTCMonth(),it.day);
+}
+function occurrences(it,end){const out=[];let d=it.next,g=0;while(d&&d<=end&&g++<60){out.push(d);d=following(it,d)}return out}
+const perMonth=it=>it.freq==='once'?0:it.freq==='dates'?it.amount*it.dates.length/12:it.amount/+it.freq;
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const freqText=it=>it.freq==='once'?'once':it.freq==='dates'?it.dates.length+'× a year':{1:'monthly',2:'every 2 months',3:'quarterly',6:'every 6 months',12:'yearly'}[it.freq];
+function events(end){
+  const t=today(),ev=[];
+  for(const it of S.items)for(const d of occurrences(it,end))ev.push({it,date:d,when:d<t?t:d,first:d===it.next});
+  /* same day: payments are counted before income, to stay cautious */
+  return ev.sort((a,b)=>a.when.localeCompare(b.when)||(a.it.type==='in')-(b.it.type==='in'));
+}
+function project(start,ev,toCur){
+  let bal=start,low=start,out=0,inc=0,short=null;
+  for(const e of ev){const v=conv(e.it.amount,e.it.currency,toCur);
+    if(e.it.type==='in'){bal+=v;inc+=v}else{bal-=v;out+=v}
+    if(bal<low)low=bal;if(bal<-0.005&&!short)short=e.when}
+  return{low,end:bal,out,inc,short};
+}
+
+/* ---------- views ---------- */
+function dueRow(e){
+  const it=e.it,a=acc(it.account),n=diff(today(),e.date),isIn=it.type==='in';
+  const cls=n<0?'due-bad':n<=3?'due-warn':'';
+  const when=n<0?`<span class="tag bad">${isIn?'Not yet received':'Overdue'} ${-n}d</span>`:n===0?'<span class="tag warn">Today</span>':n===1?'<span class="tag warn">Tomorrow</span>':n<=7?`<span class="tag warn">In ${n} days</span>`:`in ${n} days`;
+  return `<div class="row ${cls}"><div class="tap" data-act="item" data-id="${it.id}"><div>${esc(it.name)}</div><div class="small">${nice(e.date)} · ${esc(a.name)} · ${when}</div></div>
+  <div class="amt"><span class="${isIn?'pos':''}">${isIn?'+':''}${it.amount?fmt(it.amount,it.currency):'<span class="tag warn">Add amount</span>'}</span>${e.first?`<br><button class="mini" data-act="paid" data-id="${it.id}">${isIn?'Received':'Paid'}</button>`:''}</div></div>`;
+}
+function vHome(){
+  const D=S.display,t=today(),end=addDays(t,S.horizon),ev=events(end);
+  const held=S.accounts.reduce((s,a)=>s+conv(a.balance,a.currency,D),0);
+  const p=project(held,ev,D);
+  let mi=0,mo=0;for(const it of S.items){const v=conv(perMonth(it),it.currency,D);it.type==='in'?mi+=v:mo+=v}
+  const accRows=S.accounts.map(a=>{
+    const q=project(a.balance,ev.filter(e=>e.it.account===a.id),a.currency);
+    return `<div class="row tap" data-act="account" data-id="${a.id}"><div><div>${esc(a.name)}</div><div class="small">${q.low<-0.005?`<span class="tag bad">Top up ${fmt(Math.ceil(-q.low),a.currency)}</span> short from ${nice(q.short)}`:`${fmt(q.low,a.currency)} spare`}</div></div><div class="amt ${a.balance<0?'neg':''}">${fmt(a.balance,a.currency)}<div class="small">${a.currency===D?'':'≈ '+disp(conv(a.balance,a.currency,D))}</div></div></div>`}).join('');
+  const missing=S.items.filter(i=>!i.amount);
+  const stale=!S.lastBackup||diff(S.lastBackup,t)>=30;
+  return `${!storageOK?'<div class="note"><b>Changes are not being saved.</b> This browser is blocking storage for this page. Use the Home Screen version, and export a backup before closing.</div>':''}
+  ${!S.accounts.length?'<div class="note">No data yet. Go to <b>More → Import backup</b> and choose your starting data file, or add an account there.</div>':''}
+  <div class="hero"><div class="small">Free to spend, next ${S.horizon} days</div>
+  <div class="big ${p.low<0?'neg':''}">${disp(p.low)}</div>
+  <div class="small">The lowest your combined balance reaches after regular payments. Income counts only from its due date, and it assumes you move money between accounts in time.</div>
+  <div class="row"><div>Held now</div><div class="amt">${disp(held)}</div></div>
+  <div class="row"><div>Payments due</div><div class="amt">−${disp(p.out)}</div></div>
+  <div class="row"><div>Income expected</div><div class="amt pos">+${disp(p.inc)}</div></div>
+  <div class="row"><div>Balance on ${nice(end)}</div><div class="amt">${disp(p.end)}</div></div>
+  <div class="row"><div>If no more income arrived</div><div class="amt ${held-p.out<0?'neg':''}">${disp(held-p.out)}</div></div>
+  <div class="seg">${[14,30,60,90].map(n=>`<button class="${S.horizon===n?'on':''}" data-act="horizon" data-id="${n}">${n} days</button>`).join('')}</div>
+  <div class="seg">${CUR.map(c=>`<button class="${D===c?'on':''}" data-act="display" data-id="${c}">${c}</button>`).join('')}</div></div>
+  <h2>Regular money, average per month</h2><div class="card">
+  <div class="row"><div>Incoming</div><div class="amt pos">+${disp(mi)}</div></div>
+  <div class="row"><div>Outgoing</div><div class="amt">−${disp(mo)}</div></div>
+  <div class="row"><div><b>Left over</b></div><div class="amt ${mi-mo<0?'neg':'pos'}">${mi-mo<0?'−':'+'}${disp(Math.abs(mi-mo))}</div></div></div>
+  ${missing.length?`<div class="note">Amount still missing: ${missing.map(i=>esc(i.name)+' ('+esc(acc(i.account).name)+')').join(', ')}. Totals count it as zero.</div>`:''}
+  <h2>Accounts: spare or short within ${S.horizon} days</h2><div class="card">${accRows||'<div class="row small">No accounts</div>'}</div>
+  <h2>Upcoming</h2><div class="card">${ev.map(dueRow).join('')||'<div class="row small">Nothing due in this period</div>'}</div>
+  ${stale&&S.accounts.length?`<div class="note">${S.lastBackup?'Your last backup is over 30 days old.':'You have no backup yet.'} <button class="mini" data-act="export">Back up now</button></div>`:''}
+  <div class="small">Converted at €1 = DKK ${S.rates.DKK} = £${S.rates.GBP} (set ${nice(S.ratesDate)}). Change under More.</div>`;
+}
+function vRegular(){
+  const D=S.display;
+  return `<h1>Regular items</h1><div class="btns"><button class="primary" data-act="item">Add regular item</button></div>`+
+  S.accounts.map(a=>{
+    const list=S.items.filter(i=>i.account===a.id).sort((x,y)=>(x.type==='out')-(y.type==='out')||x.next.localeCompare(y.next));
+    const out=list.filter(i=>i.type==='out').reduce((s,i)=>s+conv(perMonth(i),i.currency,a.currency),0);
+    const inc=list.filter(i=>i.type==='in').reduce((s,i)=>s+conv(perMonth(i),i.currency,a.currency),0);
+    return `<h2>${esc(a.name)} · out ${fmt(out,a.currency)}${inc?' · in '+fmt(inc,a.currency):''} per month</h2><div class="card">${list.map(i=>`<div class="row tap" data-act="item" data-id="${i.id}"><div>${esc(i.name)}<div class="small">${freqText(i)} · next ${nice(i.next)}</div></div><div class="amt ${i.type==='in'?'pos':''}">${i.type==='in'?'+':''}${fmt(i.amount,i.currency)}${i.freq!=='1'&&i.freq!=='once'?`<div class="small">${fmt(perMonth(i),i.currency)}/mo</div>`:''}</div></div>`).join('')||'<div class="row small">Nothing yet</div>'}</div>`}).join('')+
+  `<div class="small">Totals show about ${disp(S.items.filter(i=>i.type==='out').reduce((s,i)=>s+conv(perMonth(i),i.currency,D),0))} going out per month across all accounts. Tap an item to edit it.</div>`;
+}
+function vLog(){
+  return `<h1>Activity</h1><div class="card">${S.log.map(l=>{const a=acc(l.account);return `<div class="row tap" data-act="entry" data-id="${l.id}"><div>${esc(l.label)}<div class="small">${nice(l.date)} · ${esc(a?a.name:'removed account')} · ${esc(l.kind)}</div></div><div class="amt ${l.delta>0?'pos':''}">${l.delta>0?'+':l.delta<0?'−':''}${fmt(Math.abs(l.delta),l.currency)}</div></div>`}).join('')||'<div class="row small">Payments, withdrawals and transfers you record appear here.</div>'}</div>
+  <div class="small">Tap an entry to undo it.</div>`;
+}
+function vMore(){
+  return `<h1>More</h1><h2>Accounts</h2><div class="card">${S.accounts.map(a=>`<div class="row tap" data-act="account" data-id="${a.id}"><div>${esc(a.name)}</div><div class="amt">${fmt(a.balance,a.currency)}</div></div>`).join('')}</div>
+  <div class="btns"><button data-act="account">Add account</button></div>
+  <h2>Exchange rates</h2><div class="btns"><button data-act="rates">€1 = DKK ${S.rates.DKK} = £${S.rates.GBP}</button></div>
+  <h2>Backup</h2><div class="btns"><button class="primary" data-act="export">Export backup</button><button data-act="import">Import backup</button></div>
+  <div class="btns"><button data-act="text">Copy or paste as text</button></div>
+  <div class="small">Last backup: ${S.lastBackup?nice(S.lastBackup):'never'}. Your data stays on this phone. Clearing browser data or deleting the Home Screen icon can erase it, so keep a backup in Files or iCloud Drive.</div>`;
+}
+function render(){
+  $('#main').innerHTML={home:vHome,regular:vRegular,log:vLog,more:vMore}[tab]();
+  $('#nav').innerHTML=[['home','Overview'],['regular','Regular'],['add','+ Record'],['log','Activity'],['more','More']].map(([k,n])=>`<button data-tab="${k}" class="${k==='add'?'add':k===tab?'on':''}">${n}</button>`).join('');
+}
+
+/* ---------- dialogs (in-page: iOS blocks pop-ups in local files) ---------- */
+const dlg=$('#dlg');
+function sheet(title,body,onSave,extra){
+  dlg.innerHTML=`<form novalidate><h1>${title}</h1>${body}<div class="note" id="err" hidden></div><div class="btns"><button type="button" id="x">Cancel</button>${onSave?'<button class="primary">Save</button>':''}</div>${extra?`<div class="btns"><button type="button" class="danger" id="del">${extra.label}</button></div>`:''}</form>`;
+  const f=dlg.querySelector('form');
+  f.onsubmit=e=>{e.preventDefault();if(!onSave)return;const msg=onSave(f);if(msg){$('#err').textContent=msg;$('#err').hidden=false;return}dlg.close();save()};
+  $('#x').onclick=()=>dlg.close();
+  if(extra){let armed=false;$('#del').onclick=e=>{if(!armed){armed=true;e.target.textContent='Tap again to confirm';return}const msg=extra.fn();if(msg){$('#err').textContent=msg;$('#err').hidden=false;return}dlg.close();save()}}
+  if(!dlg.open)dlg.showModal();
+  return f;
+}
+const num=v=>{let s=String(v).trim().replace(/\s/g,'');if(s.includes(',')&&s.includes('.'))s=s.lastIndexOf(',')>s.lastIndexOf('.')?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');else s=s.replace(',','.');return /^-?\d+(\.\d+)?$/.test(s)?r2(+s):NaN};
+const field=(label,name,val,attr='')=>`<label>${label}</label><input name="${name}" value="${esc(val)}" ${attr}>`;
+const money=(label,name,val)=>field(label,name,val,'inputmode="decimal" autocomplete="off"');
+const select=(label,name,opts,val)=>`<label>${label}</label><select name="${name}">${opts.map(([v,t])=>`<option value="${v}" ${String(v)===String(val)?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
+const accOpts=()=>S.accounts.map(a=>[a.id,`${a.name} (${a.currency} ${r2(a.balance)})`]);
+function logIt(o){S.log.unshift({id:uid(),...o});S.log=S.log.slice(0,1000)}
+
+function record(kind='spend'){
+  if(!S.accounts.length)return itemMissing();
+  const kinds=[['spend','Payment'],['cash','Cash withdrawal'],['income','Money in'],['transfer','Transfer']];
+  const draw=(k,keep={})=>{
+    const f=sheet('Record',`<div class="seg">${kinds.map(([v,t])=>`<button type="button" data-k="${v}" class="${v===k?'on':''}">${t}</button>`).join('')}</div>
+    ${select(k==='income'?'Into account':'From account','account',accOpts(),keep.account)}
+    ${k==='transfer'?select('To account','to',accOpts(),keep.to||S.accounts[1]?.id):''}
+    ${money(k==='transfer'?'Amount sent':'Amount (account currency)','amount',keep.amount||'')}
+    ${k==='transfer'?money('Amount received (leave blank to convert at your rate)','got',''):''}
+    ${k==='cash'?money('Withdrawal fee, if any','fee',''):''}
+    ${field('Note','label',keep.label||'')}${field('Date','date',today(),'type="date"')}`,f=>{
+      const a=acc(f.account.value),amt=num(f.amount.value),date=f.date.value||today(),note=f.label.value.trim();
+      if(!(amt>0))return'Enter an amount above zero.';
+      if(k==='transfer'){
+        const b=acc(f.to.value);if(a===b)return'Choose two different accounts.';
+        const got=f.got.value.trim()?num(f.got.value):r2(conv(amt,a.currency,b.currency));if(!(got>0))return'Check the amount received.';
+        const group=uid();a.balance=r2(a.balance-amt);b.balance=r2(b.balance+got);
+        logIt({group,date,account:a.id,currency:a.currency,delta:-amt,kind:'transfer',label:note||'To '+b.name});
+        logIt({group,date,account:b.id,currency:b.currency,delta:got,kind:'transfer',label:note||'From '+a.name});
+      }else{
+        const fee=k==='cash'&&f.fee.value.trim()?num(f.fee.value):0;if(!(fee>=0))return'Check the fee.';
+        const delta=k==='income'?amt:-r2(amt+fee);a.balance=r2(a.balance+delta);
+        logIt({date,account:a.id,currency:a.currency,delta,kind:{spend:'payment',cash:'cash',income:'money in'}[k],label:note||{spend:'Payment',cash:'Cash withdrawal',income:'Money in'}[k]});
+      }
+    });
+    f.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>draw(b.dataset.k,{account:f.account.value,amount:f.amount.value,label:f.label.value}));
+  };
+  draw(kind);
+}
+function paid(id){
+  const it=S.items.find(i=>i.id===id),a=acc(it.account),isIn=it.type==='in';
+  const amt=it.amount?r2(conv(it.amount,it.currency,a.currency)):'';
+  sheet(`${esc(it.name)}: ${isIn?'received':'paid'}`,`<div class="small">Due ${nice(it.next)} · ${esc(a.name)}</div>
+  ${money(`Actual amount in ${a.currency}${it.currency!==a.currency?' (estimate from '+fmt(it.amount,it.currency)+')':''}`,'amount',amt)}
+  ${field('Date','date',today(),'type="date"')}
+  <label><input type="checkbox" name="adj" checked>Update the account balance</label><div class="small">Untick if the balance you entered already includes this.</div>`,f=>{
+    const v=num(f.amount.value);if(!(v>=0))return'Enter the amount.';
+    const adj=f.adj.checked,delta=isIn?v:-v,prevNext=it.next,next=following(it,it.next);
+    if(adj)a.balance=r2(a.balance+delta);
+    logIt({date:f.date.value||today(),account:a.id,currency:a.currency,delta,applied:adj,kind:isIn?'regular income':'regular payment',label:it.name,item:it.id,prevNext,newNext:next,snapshot:next?null:{...it}});
+    if(next)it.next=next;else S.items=S.items.filter(i=>i!==it);
+  },{label:'Skip this one (no money moved)',fn:()=>{const n=following(it,it.next);if(n)it.next=n;else S.items=S.items.filter(i=>i!==it)}});
+}
+function entry(id){
+  const l=S.log.find(x=>x.id===id),group=l.group?S.log.filter(x=>x.group===l.group):[l];
+  sheet(esc(l.label),`<p>${nice(l.date)} · ${esc(l.kind)}</p><p class="small">Undo removes the entry and puts the balance${group.length>1?'s':''} back${l.item?'. The due date goes back too':''}.</p>`,null,{label:'Undo this entry',fn:()=>{
+    for(const x of group){const a=acc(x.account);if(a&&x.applied!==false)a.balance=r2(a.balance-x.delta)}
+    if(l.item){const it=S.items.find(i=>i.id===l.item);if(it){if(it.next===l.newNext)it.next=l.prevNext}else if(l.snapshot&&acc(l.snapshot.account))S.items.push(l.snapshot)}
+    S.log=S.log.filter(x=>!group.includes(x));
+  }});
+}
+function itemMissing(){sheet('Add an account first','<p>Go to More, then Add account, or import your starting data.</p>')}
+function editItem(id){
+  if(!S.accounts.length)return itemMissing();
+  const old=S.items.find(i=>i.id===id);
+  const it=old||{type:'out',account:S.accounts[0].id,name:'',amount:'',currency:S.accounts[0].currency,freq:'1',next:today()};
+  const f=sheet(old?'Edit regular item':'New regular item',`
+  ${field('Name','name',it.name)}
+  ${select('Direction','type',[['out','Money out'],['in','Money in']],it.type)}
+  ${select('Account','account',accOpts(),it.account)}
+  <div class="two"><div>${money('Amount','amount',it.amount)}</div><div>${select('Currency','currency',CUR.map(c=>[c,c]),it.currency)}</div></div>
+  ${select('How often','freq',[['1','Monthly'],['2','Every 2 months'],['3','Quarterly'],['6','Every 6 months'],['12','Yearly'],['dates','Set dates each year'],['once','One-off']],it.freq)}
+  <div id="dates">${field('Dates each year, as day month (comma separated)','dates',(it.dates||[]).map(md=>{const[m,d]=md.split('-').map(Number);return d+' '+MONTHS[m-1]}).join(', '),'placeholder="31 Jan, 30 Apr, 31 Oct"')}</div>
+  ${field('Next due date','next',it.next,'type="date"')}`,f=>{
+    const name=f.elements.name.value.trim(),amount=num(f.amount.value),freq=f.freq.value;let next=f.next.value;
+    if(!name)return'Give it a name.';if(!(amount>=0))return'Enter an amount (0 if unknown).';if(!next)return'Choose the next due date.';
+    let dates;
+    if(freq==='dates'){
+      dates=f.dates.value.split(/[,;]/).map(s=>s.trim()).filter(Boolean).map(s=>{const m=s.match(/^(\d{1,2})\s*([a-z]{3})[a-z]*$/i);if(!m)return null;const mo=MONTHS.findIndex(x=>x.toLowerCase()===m[2].toLowerCase()),d=+m[1];return mo<0||d<1||d>new Date(Date.UTC(2028,mo+1,0)).getUTCDate()?null:pad(mo+1)+'-'+pad(d)});
+      if(!dates.length||dates.includes(null))return'Write the dates like: 31 Jan, 30 Apr, 31 Oct';
+    }
+    const day=old&&old.next===next?old.day:+next.slice(8);
+    const o={id:old?old.id:uid(),name,type:f.type.value,account:f.account.value,amount,currency:f.currency.value,freq,next,day};if(dates)o.dates=dates;
+    old?Object.assign(old,o):S.items.push(o);
+  },old&&{label:'Delete item',fn:()=>{S.items=S.items.filter(i=>i!==old)}});
+  const sync=()=>f.querySelector('#dates').hidden=f.freq.value!=='dates';f.freq.onchange=sync;sync();
+  if(!old)f.account.onchange=()=>f.currency.value=acc(f.account.value).currency;
+}
+function editAccount(id){
+  const old=acc(id),a=old||{name:'',currency:'EUR',balance:''};
+  sheet(old?'Account':'New account',`${field('Name','name',a.name)}${old?`<label>Currency</label><div>${a.currency}</div>`:select('Currency','currency',CUR.map(c=>[c,c]),a.currency)}
+  ${money('Current balance','balance',a.balance)}${old?'<div class="small">Type the figure your bank shows now to correct it.</div>':''}`,f=>{
+    const name=f.elements.name.value.trim(),bal=num(f.balance.value);if(!name)return'Give it a name.';if(!isFinite(bal))return'Enter the balance.';
+    if(old){if(bal!==old.balance)logIt({date:today(),account:old.id,currency:old.currency,delta:r2(bal-old.balance),kind:'balance correction',label:'Balance set to '+fmt(bal,old.currency)});old.name=name;old.balance=bal}
+    else S.accounts.push({id:uid(),name,currency:f.currency.value,balance:bal});
+  },old&&{label:'Delete account',fn:()=>{if(S.items.some(i=>i.account===old.id))return'Move or delete its regular items first.';S.accounts=S.accounts.filter(x=>x!==old)}});
+}
+function rates(){
+  sheet('Exchange rates',`${money('DKK for €1','DKK',S.rates.DKK)}${money('GBP for €1','GBP',S.rates.GBP)}<div class="small">Rates do not update by themselves.</div>`,f=>{
+    const d=+f.DKK.value.replace(',','.'),g=+f.GBP.value.replace(',','.');if(!(d>0&&g>0))return'Enter both rates.';
+    S.rates={EUR:1,DKK:d,GBP:g};S.ratesDate=today();
+  });
+}
+async function exportData(){
+  const copy={...S,lastBackup:today()},name='money-backup-'+today()+'.json';
+  const file=new File([JSON.stringify(copy,null,1)],name,{type:'application/json'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file]});
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+    S.lastBackup=today();save();
+  }catch(e){if(e.name!=='AbortError')textBackup()}
+}
+function restore(text){
+  let d;try{d=JSON.parse(text)}catch(e){return'That is not a backup file.'}
+  if(!valid(d))return'That backup is incomplete or damaged.';
+  S={...empty(),...d};tab='home';
+}
+function textBackup(){
+  const f=sheet('Backup as text',`<div class="small">Copy this somewhere safe. To restore, replace it with a saved backup and tap Save. This overwrites what is here.</div><textarea name="t">${esc(JSON.stringify(S))}</textarea><div class="btns"><button type="button" id="cp">Copy</button></div>`,f=>restore(f.t.value));
+  f.querySelector('#cp').onclick=e=>{f.t.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}e.target.textContent=ok?'Copied':'Select and copy by hand'};
+}
+$('#file').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  const text=await file.text();
+  sheet('Import backup',`<p>Replace everything in the app with <b>${esc(file.name)}</b>?</p>`,()=>restore(text));
+};
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-tab]');
+  if(t){if(t.dataset.tab==='add')record();else{tab=t.dataset.tab;render();scrollTo(0,0)}return}
+  const el=e.target.closest('[data-act]');if(!el)return;const{act,id}=el.dataset;
+  if(act==='horizon'){S.horizon=+id;save()}
+  else if(act==='display'){S.display=id;save()}
+  else if(act==='item')editItem(id);
+  else if(act==='paid')paid(id);
+  else if(act==='account')editAccount(id);
+  else if(act==='entry')entry(id);
+  else if(act==='rates')rates();
+  else if(act==='export')exportData();
+  else if(act==='import')$('#file').click();
+  else if(act==='text')textBackup();
+});
+S=load();render();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!dlg.open)render()});
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
