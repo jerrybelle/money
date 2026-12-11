@@ -212,12 +212,14 @@ function record(kind='spend'){
     const f=sheet('Record',`<div class="seg">${kinds.map(([v,t])=>`<button type="button" data-k="${v}" class="${v===k?'on':''}">${t}</button>`).join('')}</div>
     ${select(k==='income'?'Into account':'From account','account',accOpts(),keep.account)}
     ${k==='transfer'?select('To account','to',accOpts(),keep.to||S.accounts[1]?.id):''}
-    ${money(k==='transfer'?'Amount sent':'Amount (account currency)','amount',keep.amount||'')}
+    ${k==='transfer'?money('Amount sent','amount',keep.amount||''):`<div class="two"><div>${money('Amount','amount',keep.amount||'')}</div><div>${select('Currency','cur',CUR.map(c=>[c,c]),keep.cur||(acc(keep.account)||S.accounts[0]).currency)}</div></div><div id="fx">${money('Actual amount taken, in account currency (optional)','actual','')}<div class="small" id="fxnote"></div></div>`}
     ${k==='transfer'?money('Amount received (leave blank to convert at your rate)','got',''):''}
-    ${k==='cash'?money('Withdrawal fee, if any','fee',''):''}
+    ${k==='cash'?money('Withdrawal fee, if any (account currency)','fee',''):''}
     ${field('Note','label',keep.label||'')}${field('Date','date',today(),'type="date"')}`,f=>{
-      const a=acc(f.account.value),amt=num(f.amount.value),date=f.date.value||today(),note=f.label.value.trim();
-      if(!(amt>0))return'Enter an amount above zero.';
+      const a=acc(f.account.value),amt0=num(f.amount.value),date=f.date.value||today(),note=f.label.value.trim();
+      if(!(amt0>0))return'Enter an amount above zero.';
+      const cur=f.cur?f.cur.value:a.currency,foreign=cur!==a.currency;let amt=amt0;
+      if(k!=='transfer'&&foreign){amt=f.actual.value.trim()?num(f.actual.value):r2(conv(amt0,cur,a.currency));if(!(amt>0))return'Check the actual amount.'}
       if(k==='transfer'){
         const b=acc(f.to.value);if(a===b)return'Choose two different accounts.';
         const got=f.got.value.trim()?num(f.got.value):r2(conv(amt,a.currency,b.currency));if(!(got>0))return'Check the amount received.';
@@ -227,10 +229,13 @@ function record(kind='spend'){
       }else{
         const fee=k==='cash'&&f.fee.value.trim()?num(f.fee.value):0;if(!(fee>=0))return'Check the fee.';
         const delta=k==='income'?amt:-r2(amt+fee);a.balance=r2(a.balance+delta);
-        logIt({date,account:a.id,currency:a.currency,delta,kind:{spend:'payment',cash:'cash',income:'money in'}[k],label:note||{spend:'Payment',cash:'Cash withdrawal',income:'Money in'}[k]});
+        logIt({date,account:a.id,currency:a.currency,delta,kind:{spend:'payment',cash:'cash',income:'money in'}[k],label:(note||{spend:'Payment',cash:'Cash withdrawal',income:'Money in'}[k])+(foreign?' ('+fmt(amt0,cur)+')':''),orig:foreign?{amount:amt0,currency:cur}:undefined});
       }
     });
-    f.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>draw(b.dataset.k,{account:f.account.value,amount:f.amount.value,label:f.label.value}));
+    f.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>draw(b.dataset.k,{account:f.account.value,amount:f.amount.value,label:f.label.value,cur:f.cur&&f.cur.value}));
+    if(f.cur){const sync=()=>{const a=acc(f.account.value),fx=f.querySelector('#fx'),n=num(f.amount.value);fx.hidden=f.cur.value===a.currency;
+        f.querySelector('#fxnote').textContent=n>0&&!fx.hidden?'About '+fmt(conv(n,f.cur.value,a.currency),a.currency,2)+' at your rate. Enter the real figure from your bank if it differs.':''};
+      f.account.onchange=()=>{f.cur.value=acc(f.account.value).currency;sync()};f.cur.onchange=sync;f.amount.oninput=sync;sync()}
   };
   draw(kind);
 }
